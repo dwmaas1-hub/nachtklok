@@ -53,14 +53,22 @@ class SettingsActivity : Activity() {
 
     private fun build() {
         // ---------- WEKKER ----------
-        header("Wekker")
-        check("Wekker aan", prefs.alarmEnabled) { prefs.alarmEnabled = it; AlarmScheduler.schedule(this) }
-        timeButton("Wektijd", { prefs.alarmMinutes }) {
-            prefs.alarmMinutes = it; prefs.alarmEnabled = true; AlarmScheduler.schedule(this); recreate()
+        header("Wekkers")
+        alarmsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        list.addView(alarmsBox)
+        renderAlarms()
+        button("+ Wekker toevoegen") {
+            val alarms = AlarmStore.load(this)
+            // Handig startpunt voor een tweede wekker: weekend, 08:00
+            alarms += Alarm(AlarmStore.newId(alarms), 8 * 60, Alarm.WEEKEND, true)
+            AlarmStore.save(this, alarms)
+            AlarmScheduler.schedule(this)
+            renderAlarms()
         }
-        check("Alleen op werkdagen (ma–vr)", prefs.alarmWeekdaysOnly) {
-            prefs.alarmWeekdaysOnly = it; AlarmScheduler.schedule(this)
-        }
+        nextAlarmText = TextView(this).apply { textSize = 13f; alpha = 0.8f; setPadding(dp(4), dp(4), 0, dp(8)) }
+        list.addView(nextAlarmText)
+        updateNextAlarmText()
+
         soundButton = Button(this).apply {
             isAllCaps = false
             setOnClickListener { pickSound() }
@@ -124,6 +132,125 @@ class SettingsActivity : Activity() {
         header("")
         button("Klok nu tonen") { startActivity(Intent(this, ClockActivity::class.java)); finish() }
         button("Test wekker") { sendBroadcast(Intent(this, AlarmReceiver::class.java).putExtra("snooze", true)) }
+    }
+
+    // ---------- wekkers ----------
+
+    private lateinit var alarmsBox: LinearLayout
+    private lateinit var nextAlarmText: TextView
+
+    private fun saveAlarms(alarms: List<Alarm>) {
+        AlarmStore.save(this, alarms)
+        AlarmScheduler.schedule(this)
+        updateNextAlarmText()
+    }
+
+    private fun updateNextAlarmText() {
+        val next = AlarmScheduler.nextAlarmTime(this)
+        nextAlarmText.text = if (next == null) "Geen wekker gepland" else
+            "Volgende wekker: " + android.text.format.DateFormat.format("EEEE d MMM, HH:mm", next)
+    }
+
+    /** Tekent alle wekkers opnieuw: per wekker aan/uit, tijd, verwijderen, en de 7 dagen. */
+    private fun renderAlarms() {
+        alarmsBox.removeAllViews()
+        val alarms = AlarmStore.load(this)
+        alarms.forEach { alarm ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(0xFF161616.toInt())
+                setPadding(dp(12), dp(8), dp(12), dp(12))
+            }
+            alarmsBox.addView(card, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            })
+
+            // Bovenste regel: [aan/uit] [tijd] [verwijder]
+            val top = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            card.addView(top)
+            top.addView(android.widget.Switch(this).apply {
+                isChecked = alarm.enabled
+                setOnCheckedChangeListener { _, b -> alarm.enabled = b; saveAlarms(alarms) }
+            })
+            top.addView(Button(this).apply {
+                text = Prefs.fmt(alarm.minutes)
+                typeface = Typeface.MONOSPACE
+                textSize = 28f
+                setTextColor(ClockActivity.RED)
+                setBackgroundColor(0)
+                setOnClickListener {
+                    TimePickerDialog(this@SettingsActivity, { _, h, m ->
+                        alarm.minutes = h * 60 + m
+                        alarm.enabled = true
+                        saveAlarms(alarms)
+                        renderAlarms()
+                    }, alarm.minutes / 60, alarm.minutes % 60, true).show()
+                }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            if (alarms.size > 1) {
+                top.addView(Button(this).apply {
+                    text = "✕"
+                    textSize = 18f
+                    setBackgroundColor(0)
+                    setOnClickListener {
+                        alarms.remove(alarm)
+                        saveAlarms(alarms)
+                        renderAlarms()
+                    }
+                })
+            }
+
+            // Dagen: ma di wo do vr za zo, elk los aan te tikken
+            val daysRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            card.addView(daysRow)
+            val dayViews = mutableListOf<TextView>()
+            fun paint() {
+                dayViews.forEachIndexed { i, v ->
+                    val on = alarm.hasDay(i)
+                    v.setBackgroundColor(if (on) ClockActivity.RED else 0xFF2A2A2A.toInt())
+                    v.setTextColor(if (on) android.graphics.Color.BLACK else 0xFFBBBBBB.toInt())
+                }
+            }
+            Alarm.DAY_LETTERS.forEachIndexed { i, label ->
+                val v = TextView(this).apply {
+                    text = label
+                    gravity = android.view.Gravity.CENTER
+                    textSize = 15f
+                    setPadding(0, dp(10), 0, dp(10))
+                    setOnClickListener {
+                        alarm.days = alarm.days xor (1 shl i)
+                        paint(); saveAlarms(alarms)
+                    }
+                }
+                dayViews += v
+                daysRow.addView(v, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(2); marginEnd = dp(2); topMargin = dp(6)
+                })
+            }
+            paint()
+
+            // Snelkeuzes
+            val presets = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            card.addView(presets)
+            listOf("Werkdagen" to Alarm.WORKDAYS, "Weekend" to Alarm.WEEKEND, "Elke dag" to Alarm.EVERY_DAY)
+                .forEach { (label, mask) ->
+                    presets.addView(TextView(this).apply {
+                        text = label
+                        textSize = 13f
+                        setTextColor(ClockActivity.RED)
+                        setPadding(dp(4), dp(10), dp(16), dp(2))
+                        setOnClickListener { alarm.days = mask; paint(); saveAlarms(alarms) }
+                    })
+                }
+            card.addView(TextView(this).apply {
+                text = "Geen dag aangevinkt = eenmalig"
+                textSize = 11f; alpha = 0.5f; setPadding(dp(4), dp(4), 0, 0)
+            })
+        }
     }
 
     // ---------- wekkergeluid ----------

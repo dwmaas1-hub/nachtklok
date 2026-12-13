@@ -214,7 +214,7 @@ class ClockActivity : Activity() {
     private fun applyPrefs() {
         segments.showGhost = prefs.showGhostSegments
         segments.color = RED
-        info.visibility = if (prefs.showDate || prefs.showBattery || prefs.alarmEnabled) View.VISIBLE else View.GONE
+        info.visibility = if (prefs.showDate || prefs.showBattery || AlarmStore.load(this).any { it.enabled }) View.VISIBLE else View.GONE
         applyBrightness()
         root.post { sizeBlock() }
     }

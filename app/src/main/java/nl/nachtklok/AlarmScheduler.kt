@@ -11,41 +11,47 @@ object AlarmScheduler {
     private const val REQ_ALARM = 100
     private const val REQ_SHOW = 101
 
-    /** Volgende wektijd volgens de instellingen, of null als de wekker uit staat. */
-    fun nextAlarmTime(ctx: Context, from: Calendar = Calendar.getInstance()): Calendar? {
-        val prefs = Prefs(ctx)
-        if (!prefs.alarmEnabled) return null
-        val c = from.clone() as Calendar
-        c.set(Calendar.HOUR_OF_DAY, prefs.alarmMinutes / 60)
-        c.set(Calendar.MINUTE, prefs.alarmMinutes % 60)
-        c.set(Calendar.SECOND, 0)
-        c.set(Calendar.MILLISECOND, 0)
-        if (!c.after(from)) c.add(Calendar.DAY_OF_YEAR, 1)
-        if (prefs.alarmWeekdaysOnly) {
-            while (c.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY ||
-                c.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY) {
-                c.add(Calendar.DAY_OF_YEAR, 1)
-            }
+    /** Eerstvolgende keer dat één bepaalde wekker afgaat, of null als hij uit staat. */
+    fun nextFor(alarm: Alarm, from: Calendar): Calendar? {
+        if (!alarm.enabled) return null
+        for (d in 0..7) {
+            val c = from.clone() as Calendar
+            c.add(Calendar.DAY_OF_YEAR, d)
+            c.set(Calendar.HOUR_OF_DAY, alarm.minutes / 60)
+            c.set(Calendar.MINUTE, alarm.minutes % 60)
+            c.set(Calendar.SECOND, 0)
+            c.set(Calendar.MILLISECOND, 0)
+            if (!c.after(from)) continue
+            if (alarm.days == 0 || alarm.hasDay(Alarm.dayIndex(c))) return c
         }
-        return c
+        return null
     }
 
-    /** (Her)plant de wekker. Roep aan na elke wijziging en na het afgaan. */
+    /** De eerstvolgende wekker over alle wekkers heen. */
+    fun nextAlarm(ctx: Context, from: Calendar = Calendar.getInstance()): Pair<Alarm, Calendar>? =
+        AlarmStore.load(ctx)
+            .mapNotNull { a -> nextFor(a, from)?.let { a to it } }
+            .minByOrNull { it.second.timeInMillis }
+
+    fun nextAlarmTime(ctx: Context, from: Calendar = Calendar.getInstance()): Calendar? =
+        nextAlarm(ctx, from)?.second
+
+    /** (Her)plant de eerstvolgende wekker. Roep aan na elke wijziging en na het afgaan. */
     fun schedule(ctx: Context) {
         val am = ctx.getSystemService(AlarmManager::class.java)
-        val op = alarmIntent(ctx, snooze = false)
-        am.cancel(op)
-        val next = nextAlarmTime(ctx) ?: return
-        setExact(ctx, next.timeInMillis, op)
+        am.cancel(alarmIntent(ctx, snooze = false, alarmId = -1))
+        val (alarm, time) = nextAlarm(ctx) ?: return
+        setExact(ctx, time.timeInMillis, alarmIntent(ctx, snooze = false, alarmId = alarm.id))
     }
 
     fun snooze(ctx: Context) {
         val ms = System.currentTimeMillis() + Prefs(ctx).snoozeMinutes * 60_000L
-        setExact(ctx, ms, alarmIntent(ctx, snooze = true))
+        setExact(ctx, ms, alarmIntent(ctx, snooze = true, alarmId = -1))
     }
 
     fun cancelSnooze(ctx: Context) {
-        ctx.getSystemService(AlarmManager::class.java).cancel(alarmIntent(ctx, snooze = true))
+        ctx.getSystemService(AlarmManager::class.java)
+            .cancel(alarmIntent(ctx, snooze = true, alarmId = -1))
     }
 
     private fun setExact(ctx: Context, atMillis: Long, op: PendingIntent) {
@@ -58,8 +64,10 @@ object AlarmScheduler {
         am.setAlarmClock(AlarmManager.AlarmClockInfo(atMillis, show), op)
     }
 
-    private fun alarmIntent(ctx: Context, snooze: Boolean): PendingIntent {
-        val i = Intent(ctx, AlarmReceiver::class.java).putExtra("snooze", snooze)
+    private fun alarmIntent(ctx: Context, snooze: Boolean, alarmId: Int): PendingIntent {
+        val i = Intent(ctx, AlarmReceiver::class.java)
+            .putExtra("snooze", snooze)
+            .putExtra("alarmId", alarmId)
         return PendingIntent.getBroadcast(
             ctx, if (snooze) REQ_ALARM + 1 else REQ_ALARM, i,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

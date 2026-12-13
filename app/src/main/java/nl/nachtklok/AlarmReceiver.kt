@@ -13,7 +13,16 @@ class AlarmReceiver : BroadcastReceiver() {
         Notifs.createChannels(ctx)
 
         // Plan meteen de volgende keer (morgen / volgende werkdag)
-        if (!intent.getBooleanExtra("snooze", false)) AlarmScheduler.schedule(ctx)
+        if (!intent.getBooleanExtra("snooze", false)) {
+            // Eenmalige wekker (geen dagen aangevinkt) zet zichzelf uit
+            val id = intent.getIntExtra("alarmId", -1)
+            val list = AlarmStore.load(ctx)
+            list.find { it.id == id && it.days == 0 }?.let {
+                it.enabled = false
+                AlarmStore.save(ctx, list)
+            }
+            AlarmScheduler.schedule(ctx)
+        }
 
         val full = PendingIntent.getActivity(
             ctx, 200,
