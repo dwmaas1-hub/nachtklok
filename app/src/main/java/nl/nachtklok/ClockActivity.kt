@@ -26,7 +26,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.Calendar
 import java.util.Locale
-import kotlin.random.Random
 
 /** Het nachtklok-scherm: rode 7-segment cijfers op zwart. */
 class ClockActivity : Activity() {
@@ -181,10 +180,12 @@ class ClockActivity : Activity() {
         val w = root.width
         val h = root.height
         if (w == 0 || h == 0) return
-        val landscape = w > h
-        val maxW = w * (if (landscape) 0.86f else 0.92f)
-        val maxH = h * (if (landscape) 0.62f else 0.40f)
-        val target = minOf(maxW, maxH * segments.aspectRatio()).toInt()
+        val drift = 2 * driftRadius()
+        // Breedte: bijna het hele scherm, met ruimte voor de kleine verschuiving
+        val maxW = w * 0.92f - drift
+        // Hoogte: cijfers + regel met datum/wekker moeten samen ruim op het scherm passen
+        val maxH = h * 0.80f - drift - dp(16)
+        val target = minOf(maxW, maxH / (1f / segments.aspectRatio() + 0.08f)).toInt()
         val lp = block.layoutParams as FrameLayout.LayoutParams
         if (lp.width != target) {
             lp.width = target
@@ -268,14 +269,19 @@ class ClockActivity : Activity() {
     }
 
     /** Verschuif de klok elke minuut een stukje (schermbeveiliging). */
+    /**
+     * Tegen inbranden: de klok beweegt heel langzaam in een kleine cirkel van een paar pixels
+     * rond het midden. Per minuut verschuift hij hooguit 1-2 pixels, dus je ziet het niet.
+     * De positie hangt alleen af van de tijd, dus na draaien of in-/uitklappen springt hij niet.
+     */
     private fun moveBlock() {
-        val freeX = (root.width - block.width) / 2f * 0.85f
-        val freeY = (root.height - block.height) / 2f * 0.85f
-        if (freeX <= 0f && freeY <= 0f) return
-        // Direct verspringen i.p.v. animeren: scheelt schermverversingen
-        block.translationX = Random.nextFloat() * 2 * freeX - freeX
-        block.translationY = Random.nextFloat() * 2 * freeY - freeY
+        val r = driftRadius()
+        val minutes = System.currentTimeMillis() / 60_000.0
+        block.translationX = (r * Math.sin(2 * Math.PI * minutes / 47.0)).toFloat()
+        block.translationY = (r * Math.sin(2 * Math.PI * minutes / 61.0)).toFloat()
     }
+
+    private fun driftRadius() = 6 * resources.displayMetrics.density
 
     private fun hideSystemBars() {
         if (Build.VERSION.SDK_INT >= 30) {
