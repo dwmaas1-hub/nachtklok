@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zwart vierkant met een rode 7-segment "8" -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#000000" android:pathData="M0,0h108v108h-108z" />
+    <!-- a -->
+    <path android:fillColor="#FF2A1A" android:pathData="M38,26 l4,-4 h24 l4,4 l-4,4 h-24 z" />
+    <!-- g -->
+    <path android:fillColor="#FF2A1A" android:pathData="M38,54 l4,-4 h24 l4,4 l-4,4 h-24 z" />
+    <!-- d -->
+    <path android:fillColor="#FF2A1A" android:pathData="M38,82 l4,-4 h24 l4,4 l-4,4 h-24 z" />
+    <!-- f -->
+    <path android:fillColor="#FF2A1A" android:pathData="M36,28 l4,4 v16 l-4,4 l-4,-4 v-16 z" />
+    <!-- b -->
+    <path android:fillColor="#FF2A1A" android:pathData="M72,28 l4,4 v16 l-4,4 l-4,-4 v-16 z" />
+    <!-- e -->
+    <path android:fillColor="#FF2A1A" android:pathData="M36,56 l4,4 v16 l-4,4 l-4,-4 v-16 z" />
+    <!-- c -->
+    <path android:fillColor="#FF2A1A" android:pathData="M72,56 l4,4 v16 l-4,4 l-4,-4 v-16 z" />
+</vector>
