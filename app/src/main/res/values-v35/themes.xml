@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 15 tekent apps standaard tot onder de status- en navigatiebalk.
+         Voor het instellingenscherm zetten we dat uit, zodat niets wegvalt. -->
+    <style name="Theme.Settings" parent="android:Theme.Material">
+        <item name="android:colorPrimary">#1A0000</item>
+        <item name="android:colorPrimaryDark">#000000</item>
+        <item name="android:colorAccent">#FF2A1A</item>
+        <item name="android:windowBackground">#0B0B0B</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>
